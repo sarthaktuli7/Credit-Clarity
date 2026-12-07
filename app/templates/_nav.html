@@ -1,0 +1,30 @@
+<style>
+  .cc-nav { background:#0F2744; color:#fff; padding:10px 28px; display:flex; align-items:center; gap:22px; flex-wrap:wrap;
+            font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif; }
+  .cc-nav .brand { font-weight:700; font-size:18px; color:#fff; text-decoration:none; margin-right:6px; }
+  .cc-nav .grp { display:flex; align-items:center; gap:4px; }
+  .cc-nav .glabel { font-size:10px; letter-spacing:.08em; text-transform:uppercase; color:#7f96b8; margin-right:6px; }
+  .cc-nav a.lnk { color:#c5d3e8; text-decoration:none; font-size:13px; padding:6px 11px; border-radius:6px; }
+  .cc-nav a.lnk:hover { background:#1b3a63; color:#fff; }
+  .cc-nav a.lnk.on { background:#2F6FED; color:#fff; font-weight:600; }
+  .cc-nav .sep { width:1px; align-self:stretch; background:#2a4670; margin:2px 4px; }
+  .cc-title { background:#fff; border-bottom:1px solid #e2e6ee; padding:14px 28px; font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif; }
+  .cc-title h1 { margin:0; font-size:18px; color:#1c2534; }
+  .cc-title p { margin:3px 0 0; font-size:12px; color:#6b7688; }
+  @media (max-width:760px) { .cc-nav { padding:10px 14px; gap:10px; } .cc-nav .sep { display:none; } }
+</style>
+<nav class="cc-nav" aria-label="Main">
+  <a class="brand" href="/">CreditClarity</a>
+  <div class="grp"><span class="glabel">For me</span>
+    <a class="lnk {{ 'on' if request.path == '/wallet' }}" href="/wallet">My Wallet</a>
+    <a class="lnk {{ 'on' if request.path == '/decide' }}" href="/decide">Decide</a>
+    <a class="lnk {{ 'on' if request.path == '/advisor' }}" href="/advisor">Advisor</a>
+  </div>
+  <div class="sep"></div>
+  <div class="grp"><span class="glabel">For compliance teams</span>
+    <a class="lnk {{ 'on' if request.path == '/console' }}" href="/console">Console</a>
+    <a class="lnk {{ 'on' if request.path == '/trace' }}" href="/trace">Agent Trace</a>
+    <a class="lnk {{ 'on' if request.path == '/coach' }}" href="/coach">Applicant What-if</a>
+  </div>
+</nav>
+{% if page_title %}<div class="cc-title"><h1>{{ page_title }}</h1>{% if page_sub %}<p>{{ page_sub }}</p>{% endif %}</div>{% endif %}

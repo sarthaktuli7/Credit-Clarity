@@ -1,0 +1,7 @@
+flask>=3.0
+pandas>=2.0
+numpy>=1.24
+scikit-learn>=1.4
+
+# Optional: live LLM integration
+anthropic>=0.40

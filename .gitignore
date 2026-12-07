@@ -1,0 +1,5 @@
+.env
+*.bak
+__pycache__/
+eval/results.json
+wallet.db

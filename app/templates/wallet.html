@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>CreditClarity — My Wallet</title>
+<style>
+  :root { --navy:#0F2744; --blue:#2F6FED; --green:#1F9D55; --amber:#C07A00; --red:#C0392B;
+          --bg:#f4f6fa; --card:#fff; --border:#e2e6ee; --text:#1c2534; --muted:#6b7688; }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif; background:var(--bg); color:var(--text); margin:0; }
+  header { background:var(--navy); color:#fff; padding:18px 28px; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { font-size:19px; margin:0; font-weight:600; } header a { color:#9fb3cf; font-size:13px; text-decoration:none; margin-left:16px; }
+  .container { max-width:1200px; margin:0 auto; padding:22px 28px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:20px; }
+  .tile { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:12px 16px; }
+  .tile .n { font-size:22px; font-weight:700; } .tile .l { font-size:12px; color:var(--muted); margin-top:2px; }
+  .panel { background:var(--card); border:1px solid var(--border); border-radius:10px; margin-bottom:20px; overflow:hidden; }
+  .panel h2 { font-size:14px; margin:0; padding:14px 18px; border-bottom:1px solid var(--border); background:#fafbfd;
+              display:flex; justify-content:space-between; align-items:center; }
+  .body { padding:14px 18px; } .muted { color:var(--muted); font-size:12px; }
+  button { background:var(--blue); color:#fff; border:none; padding:7px 13px; border-radius:6px; font-size:12px; cursor:pointer; font-weight:600; }
+  button.ghost { background:transparent; color:var(--blue); border:1px solid var(--blue); }
+  button.danger { background:transparent; color:var(--red); border:1px solid var(--red); }
+  .ins { border-left:4px solid var(--border); padding:8px 12px; margin-bottom:8px; background:#fafbfd; border-radius:0 8px 8px 0; font-size:13px; }
+  .ins b { display:block; margin-bottom:2px; } .ins.warn { border-color:var(--amber); } .ins.good { border-color:var(--green); } .ins.info { border-color:var(--blue); }
+  .item { border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:12px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; }
+  .grid label { font-size:11px; color:var(--muted); display:flex; flex-direction:column; gap:3px; }
+  input[type=text], input[type=number], input[type=date] { padding:6px; border:1px solid var(--border); border-radius:6px; font-size:12px; width:100%; }
+  .bar { height:9px; background:#e8edf7; border-radius:5px; margin:10px 0 6px; overflow:hidden; }
+  .bar i { display:block; height:100%; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0; }
+  .chip { background:#e8edf7; color:var(--navy); border-radius:12px; padding:2px 9px; font-size:11px; }
+  .chip.warn { background:#fdf1de; color:var(--amber); } .chip.good { background:#e6f6ec; color:var(--green); }
+  .actions { display:flex; gap:8px; margin-top:10px; align-items:center; }
+  .disc { font-size:11px; color:var(--muted); margin:6px 0 24px; }
+  .err { color:var(--red); font-size:12px; }
+  .err.unsaved { color:var(--amber); font-weight:600; }
+  .note { background:#fafbfd; border-left:4px solid var(--blue); padding:7px 11px; margin-top:6px; font-size:12px; border-radius:0 8px 8px 0; }
+  .est { background:#fdf1de; border-radius:8px; padding:8px 10px; margin-top:8px; font-size:12px; color:#7a5200; display:flex; gap:16px; flex-wrap:wrap; align-items:center; }
+  .est label { display:flex; gap:6px; align-items:center; font-size:12px; color:#7a5200; }
+  .lookup { margin-top:8px; font-size:12px; }
+  .lookup .res { background:#f1f6ff; border:1px solid #cfe0ff; border-radius:8px; padding:9px 12px; line-height:1.55; }
+  .lookup a { color:var(--blue); }
+  #toast { position:fixed; left:50%; bottom:26px; transform:translateX(-50%); background:#1F9D55; color:#fff; padding:9px 18px; border-radius:20px; font-size:13px; font-weight:600; display:none; z-index:10000; }
+</style>
+</head>
+<body>
+{% set page_title = "My Wallet" %}{% set page_sub = "Your cards, accounts and cash flow. Stored only on this computer." %}{% include "_nav.html" %}
+<div class="container">
+  <div class="tiles" id="tiles"></div>
+
+  <div class="panel"><h2>What stands out right now</h2><div class="body" id="insights"></div></div>
+
+  <div class="panel">
+    <h2>Add a card by name</h2>
+    <div class="body">
+      <div class="muted" style="margin-bottom:8px">Pick your card, tell me when you got it, and I fill in rewards, annual fee, a typical APR and your 0% intro period. Not in the list? Type its name and add it plainly.</div>
+      <div class="grid" style="grid-template-columns:2fr repeat(auto-fit,minmax(110px,1fr))">
+        <label>Card name<input type="text" id="n_card" list="catalogList" placeholder="e.g. Discover it Student" autocomplete="off"></label>
+        <label>When you got it<input type="date" id="n_opened"></label>
+        <label>Credit limit ($)<input type="number" id="n_limit" min="1" step="any"></label>
+        <label>Balance now ($)<input type="number" id="n_bal" min="0" step="any" value="0"></label>
+        <label>Statement day<input type="number" id="n_stmt" min="1" max="31" value="1"></label>
+        <label>Due day<input type="number" id="n_due" min="1" max="31" value="1"></label>
+        <label>Autopay<input type="checkbox" id="n_auto"></label>
+      </div>
+      <datalist id="catalogList"></datalist>
+      <div class="muted" id="n_preview" style="margin-top:8px"></div>
+      <div class="actions"><button id="n_add">Add card</button><span class="err" id="n_err"></span></div>
+      <div id="n_notes"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Credit cards
+      <span><button class="ghost" id="addCard">+ Add card</button>
+      <button class="ghost" id="sample">Load sample data</button>
+      <button class="danger" id="clear">Clear all</button></span></h2>
+    <div class="body" id="cards"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Checking accounts <button class="ghost" id="addAcct">+ Add account</button></h2>
+    <div class="body" id="accounts"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Monthly cash flow</h2>
+    <div class="body">
+      <div class="grid" style="max-width:480px">
+        <label>Income / month ($)<input type="number" id="inc" min="0"></label>
+        <label>Spending / month ($)<input type="number" id="spend" min="0"></label>
+      </div>
+      <div class="actions"><button id="saveCash">Save cash flow</button><span class="err" id="cashErr"></span></div>
+    </div>
+  </div>
+  <div class="disc">Stored only in a local file on this computer (wallet.db). Score guidance uses published rules of thumb, not exact scoring formulas &mdash; educational, not financial advice.</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const usd = x => '$' + Number(x).toLocaleString(undefined, {maximumFractionDigits:0});
+async function api(url, method='GET', body) {
+  const r = await fetch(url, {method, headers:{'Content-Type':'application/json'}, body: body ? JSON.stringify(body) : undefined});
+  return {ok:r.ok, data: await r.json()};
+}
+const BAND = {great:['var(--green)','under 10%'], ok:['var(--blue)','under 30%'], high:['var(--amber)','30-50%'], very_high:['var(--red)','over 50%']};
+let draftCards = [], draftAccts = [];
+
+function tile(n, l) { return `<div class="tile"><div class="n">${n}</div><div class="l">${l}</div></div>`; }
+
+function render(d) {
+  const s = d.summary;
+  $('tiles').innerHTML = [
+    tile(usd(s.total_limit), 'Total credit limit'), tile(usd(s.total_balance), 'Total balance'),
+    tile((s.overall_utilization*100).toFixed(0) + '%', 'Overall utilization'),
+    tile(s.avg_age_months == null ? '–' : s.avg_age_months.toFixed(0) + ' mo', 'Avg account age'),
+    tile(usd(s.checking_total), 'In checking'), tile((s.monthly_surplus >= 0 ? '+' : '−') + usd(Math.abs(s.monthly_surplus)), 'Monthly surplus'),
+    tile(usd(s.monthly_interest_total), 'Interest / month (est.)'),
+  ].join('');
+  $('insights').innerHTML = d.insights.map(i => `<div class="ins ${i.level}"><b>${esc(i.title)}</b>${esc(i.detail)}</div>`).join('');
+  draftCards = d.cards.map(c => ({...c})); draftAccts = d.accounts.map(a => ({...a}));
+  const empty = d.cashflow.monthly_income === 0 && d.cashflow.monthly_spending === 0;
+  $('inc').value = empty ? '' : d.cashflow.monthly_income; $('spend').value = empty ? '' : d.cashflow.monthly_spending;
+  renderCards(); renderAccts();
+}
+
+const FIELDS = [['nickname','Nickname','text'],['credit_limit','Limit ($)','number'],['balance','Balance ($)','number'],
+  ['apr','Regular APR (%)','number'],['promo_end','0% APR until','date'],['min_payment','Min payment ($)','number'],
+  ['statement_day','Statement day (1-31)','number'],['due_day','Due day (1-31)','number'],['opened_date','Opened on','date'],
+  ['annual_fee','Annual fee ($)','number'],['rewards','Rewards % (e.g. groceries=3, other=1)','text']];
+
+function renderCards() {
+  if (!draftCards.length) { $('cards').innerHTML = '<p class="muted">No cards yet. Click “+ Add card”, or “Load sample data” to see how it works.</p>'; return; }
+  $('cards').innerHTML = draftCards.map((c, i) => {
+    const u = c.utilization ?? 0, [col, lab] = BAND[c.band || 'great'];
+    const chips = c.id ? [
+      `<span class="chip">${(u*100).toFixed(0)}% used · ${lab}</span>`,
+      `<span class="chip ${c.days_to_due <= 7 && c.balance > 0 ? 'warn' : ''}">due ${esc(c.next_due)} (${c.days_to_due}d)</span>`,
+      `<span class="chip">statement ${esc(c.next_statement)} (${c.days_to_statement}d)</span>`,
+      c.promo_active ? `<span class="chip good">0% APR for ${c.promo_days_left} more days</span>` : '',
+      c.monthly_interest > 0 ? `<span class="chip warn">≈ ${usd(c.monthly_interest)}/mo interest</span>` : '',
+      c.paydown_to_target > 0 ? `<span class="chip">pay ${usd(c.paydown_to_target)} to reach ~9%</span>` : '',
+    ].join('') : '<span class="chip">unsaved</span>';
+    return `<div class="item" data-i="${i}">
+      <div class="grid">${FIELDS.map(([k, l, t]) => `<label>${l}<input type="${t}" data-k="${k}" value="${esc(c[k])}" ${t==='number'?'step="any"':''}></label>`).join('')}
+      <label>Autopay<input type="checkbox" data-k="autopay" ${c.autopay ? 'checked' : ''}></label></div>
+      ${(c.apr_estimated || c.promo_estimated) ? `<div class="est">⚠ Estimated from the catalog:
+        ${c.apr_estimated ? '<label><input type="checkbox" data-k="apr_confirmed"> APR confirmed from my statement</label>' : ''}
+        ${c.promo_estimated ? '<label><input type="checkbox" data-k="promo_confirmed"> 0% end date confirmed</label>' : ''}</div>` : ''}
+      <div class="bar"><i style="width:${Math.min(u*100,100)}%;background:${col}"></i></div>
+      <div class="chips">${chips}</div>
+      <div class="actions"><button data-act="save">Save</button><button class="ghost" data-act="lookup" title="Asks Claude to search the web for this card's current terms. Only the card name is sent.">Check current offer</button><button class="danger" data-act="del">Delete</button><span class="err"></span></div>
+      <div class="lookup"></div></div>`;
+  }).join('');
+}
+
+function renderAccts() {
+  $('accounts').innerHTML = draftAccts.length ? draftAccts.map((a, i) => `<div class="item" data-a="${i}"><div class="grid" style="max-width:520px">
+    <label>Nickname<input type="text" data-k="nickname" value="${esc(a.nickname)}"></label>
+    <label>Balance ($)<input type="number" step="any" data-k="balance" value="${esc(a.balance)}"></label></div>
+    <div class="actions"><button data-act="save">Save</button><button class="danger" data-act="del">Delete</button><span class="err"></span></div></div>`).join('')
+    : '<p class="muted">No accounts yet.</p>';
+}
+
+function readRow(el) {
+  const o = {};
+  el.querySelectorAll('[data-k]').forEach(inp => { o[inp.dataset.k] = inp.type === 'checkbox' ? inp.checked : inp.value; });
+  return o;
+}
+
+// ---- save feedback -------------------------------------------------------------------------
+let dirty = false;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 2200); }
+document.addEventListener('input', e => {
+  const row = e.target.closest('.item'); if (!row || e.target.closest('.est')) return;
+  dirty = true; const err = row.querySelector('.err'); if (err) { err.textContent = 'Unsaved changes — click Save'; err.className = 'err unsaved'; }
+});
+window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+function addMonths(iso, n) {
+  const [y, m, d] = iso.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1 + n, 1));
+  const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+  t.setUTCDate(Math.min(d, last)); return t.toISOString().slice(0, 10);
+}
+const setIn = (row, k, v) => { const el = row.querySelector(`[data-k="${k}"]`); if (el) { el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); } };
+
+$('cards').addEventListener('click', async e => {
+  const act = e.target.dataset.act; if (!act) return;
+  const row = e.target.closest('.item'), i = +row.dataset.i, c = draftCards[i];
+  if (act === 'save') {
+    const f = readRow(row);
+    const aprEst = (c.apr_estimated || row.dataset.forceApr) && !f.apr_confirmed ? 1 : 0;
+    const promoEst = (c.promo_estimated || row.dataset.forcePromo) && !f.promo_confirmed ? 1 : 0;
+    const body = {...f, id: c.id, catalog_id: c.catalog_id || '', apr_estimated: aprEst, promo_estimated: promoEst};
+    const r = await api('/api/wallet/cards', 'POST', body);
+    if (!r.ok) { const err = row.querySelector('.err'); err.className = 'err'; err.textContent = r.data.error; return; }
+    dirty = false; toast('Saved ✓'); load();
+  } else if (act === 'lookup') {
+    const name = row.querySelector('[data-k="nickname"]').value.trim(), box = row.querySelector('.lookup');
+    if (name.length < 3) { box.innerHTML = '<span class="err">Type the card name first.</span>'; return; }
+    box.innerHTML = '<span class="muted">Searching the web for current terms… (can take ~15 seconds)</span>';
+    const r = await api('/api/catalog/live-lookup', 'POST', {card_name: name});
+    if (!r.data.ok) { box.innerHTML = `<span class="err">${esc(r.data.error)}</span>`; return; }
+    const d = r.data.data, bits = [];
+    if (d.annual_fee != null) bits.push(`Annual fee: ${usd(d.annual_fee)}`);
+    if (d.rewards) bits.push(`Rewards: ${esc(d.rewards)}`);
+    if (d.intro_apr_months != null) bits.push(`0% intro APR on purchases: ${d.intro_apr_months ? d.intro_apr_months + ' months' : 'none'}`);
+    if (d.apr_low != null || d.apr_high != null) bits.push(`Typical APR: ${d.apr_low ?? '?'}–${d.apr_high ?? '?'}% (yours depends on your credit)`);
+    if (d.signup_bonus) bits.push(`Sign-up bonus: ${esc(d.signup_bonus)}`);
+    if (d.notes) bits.push(esc(d.notes));
+    const src = r.data.sources.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(new URL(u).hostname)}</a>`).join(' · ');
+    box.innerHTML = `<div class="res"><b>${esc(d.card_name || name)}</b> — found online (verify before relying on it):<br>${bits.join('<br>')}
+      <br><span class="muted">Sources: ${src || 'none returned'}</span>
+      <div class="actions"><button data-act="apply">Apply to this card</button><span class="muted">Fills the fields above; nothing is saved until you click Save.</span></div></div>`;
+    box._data = d;
+  } else if (act === 'apply') {
+    const box = row.querySelector('.lookup'), d = box._data; if (!d) return;
+    if (d.rewards) setIn(row, 'rewards', d.rewards);
+    if (d.annual_fee != null) setIn(row, 'annual_fee', d.annual_fee);
+    const aprEl = row.querySelector('[data-k="apr"]');
+    if (d.apr_high != null && (c.apr_estimated || !+aprEl.value)) { setIn(row, 'apr', d.apr_high); row.dataset.forceApr = '1'; }
+    const opened = row.querySelector('[data-k="opened_date"]').value;
+    const promoEl = row.querySelector('[data-k="promo_end"]');
+    if (d.intro_apr_months > 0 && opened && (c.promo_estimated || !promoEl.value)) { setIn(row, 'promo_end', addMonths(opened, d.intro_apr_months)); row.dataset.forcePromo = '1'; }
+    else if (d.intro_apr_months > 0 && !opened) toast('Add the date you got the card to compute its 0% end date');
+    toast('Applied — review, then click Save');
+  } else if (c.id) { if (confirm('Delete this card?')) { await api(`/api/wallet/cards/${c.id}`, 'DELETE'); toast('Deleted'); load(); } }
+  else { draftCards.splice(i, 1); renderCards(); }
+});
+
+// ---- add a card by name ----------------------------------------------------------------------
+let catalogCards = [];
+function findCatalog(text) { const t = text.trim().toLowerCase(); return catalogCards.find(c => c.label.toLowerCase() === t || (c.issuer + ' ' + c.label).toLowerCase() === t); }
+async function loadCatalog() {
+  const r = await api('/api/catalog'); catalogCards = r.data.cards || [];
+  $('catalogList').innerHTML = catalogCards.map(c => `<option value="${esc(c.label)}">${esc(c.issuer)}</option>`).join('');
+  $('n_preview').dataset.note = r.data.note || '';
+}
+$('n_card').addEventListener('input', () => {
+  const c = findCatalog($('n_card').value);
+  $('n_preview').textContent = c ? `Catalog: ${c.rewards || 'no rewards'} · annual fee $${c.annual_fee} · ${c.intro_apr_months ? c.intro_apr_months + '-month 0% intro APR' : 'no 0% intro on purchases'} · typical APR ${c.apr_low}–${c.apr_high}%. ${$('n_preview').dataset.note}` : '';
+});
+$('n_add').onclick = async () => {
+  const typed = $('n_card').value.trim(), c = findCatalog(typed), err = $('n_err'); err.textContent = ''; $('n_notes').innerHTML = '';
+  if (!typed) { err.textContent = 'Pick or type a card name.'; return; }
+  const r = await api('/api/wallet/cards/from-catalog', 'POST', {
+    catalog_id: c ? c.id : '', custom_name: c ? '' : typed, opened_date: $('n_opened').value, credit_limit: $('n_limit').value,
+    balance: $('n_bal').value, statement_day: $('n_stmt').value, due_day: $('n_due').value, autopay: $('n_auto').checked});
+  if (!r.ok) { err.textContent = r.data.error; return; }
+  $('n_notes').innerHTML = '<div class="muted" style="margin-top:8px">Added. Please confirm:</div>' + r.data.notes.map(n => `<div class="note">${esc(n)}</div>`).join('');
+  $('n_card').value = ''; $('n_limit').value = ''; $('n_preview').textContent = ''; toast('Card added ✓'); load();
+};
+loadCatalog();
+$('accounts').addEventListener('click', async e => {
+  const act = e.target.dataset.act; if (!act) return;
+  const row = e.target.closest('.item'), i = +row.dataset.a, a = draftAccts[i];
+  if (act === 'save') {
+    const r = await api('/api/wallet/accounts', 'POST', {...readRow(row), id: a.id});
+    if (!r.ok) { row.querySelector('.err').textContent = r.data.error; return; }
+    dirty = false; toast('Saved ✓'); load();
+  } else if (a.id) { if (confirm('Delete this account?')) { await api(`/api/wallet/accounts/${a.id}`, 'DELETE'); load(); } }
+  else { draftAccts.splice(i, 1); renderAccts(); }
+});
+$('accounts').addEventListener('input', () => { dirty = true; });
+$('addCard').onclick = () => { draftCards.push({nickname:'', credit_limit:'', balance:0, apr:'', statement_day:1, due_day:1, annual_fee:0, rewards:''}); renderCards(); };
+$('addAcct').onclick = () => { draftAccts.push({nickname:'', balance:0}); renderAccts(); };
+$('saveCash').onclick = async () => {
+  const r = await api('/api/wallet/cashflow', 'POST', {monthly_income: $('inc').value, monthly_spending: $('spend').value});
+  $('cashErr').textContent = r.ok ? '' : r.data.error; if (r.ok) { dirty = false; toast('Saved ✓'); load(); }
+};
+$('sample').onclick = async () => { if (!draftCards.length || confirm('Replace your current data with sample data?')) { await api('/api/wallet/sample', 'POST'); load(); } };
+$('clear').onclick = async () => { if (confirm('Delete ALL wallet data from this computer?')) { await api('/api/wallet/clear', 'POST'); load(); } };
+
+async function load() { render((await api('/api/wallet')).data); }
+load();
+</script>
+<div id="toast"></div>
+<script src="/static/advisor_widget.js"></script>
+</body>
+</html>

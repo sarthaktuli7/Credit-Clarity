@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>CreditClarity — Credit Coach</title>
+<style>
+  :root { --navy:#0F2744; --blue:#2F6FED; --green:#1F9D55; --amber:#C07A00; --red:#C0392B;
+          --bg:#f4f6fa; --card:#fff; --border:#e2e6ee; --text:#1c2534; --muted:#6b7688; }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif; background:var(--bg); color:var(--text); margin:0; }
+  header { background:var(--navy); color:#fff; padding:18px 28px; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { font-size:19px; margin:0; font-weight:600; } header a { color:#9fb3cf; font-size:13px; text-decoration:none; }
+  .container { max-width:1200px; margin:0 auto; padding:22px 28px; display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+  .panel { background:var(--card); border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+  .panel h2 { font-size:14px; margin:0; padding:14px 18px; border-bottom:1px solid var(--border); background:#fafbfd; }
+  .body { padding:16px 18px; }
+  .full { grid-column:1 / -1; }
+  select, input[type=range] { width:100%; }
+  select { padding:8px; border:1px solid var(--border); border-radius:6px; }
+  .gauge { height:18px; background:#e8edf7; border-radius:9px; position:relative; margin:10px 0 4px; }
+  .gauge .fill { height:100%; border-radius:9px; transition:width .3s, background .3s; }
+  .gauge .cut { position:absolute; left:50%; top:-4px; bottom:-4px; width:2px; background:var(--navy); }
+  .score { font-size:34px; font-weight:700; } .muted { color:var(--muted); font-size:12px; }
+  label { font-size:12px; font-weight:600; display:flex; justify-content:space-between; margin-top:14px; }
+  .delta.up { color:var(--green); } .delta.down { color:var(--red); }
+  .plan { border:1px solid var(--border); border-radius:8px; padding:10px 12px; margin-top:10px; font-size:13px; }
+  .plan button { margin-top:6px; }
+  button { background:var(--blue); color:#fff; border:none; padding:7px 14px; border-radius:6px; font-size:12px; cursor:pointer; font-weight:600; }
+  #chat { height:300px; overflow-y:auto; padding:14px 18px; background:#fafbfd; }
+  .msg { margin-bottom:10px; padding:9px 12px; border-radius:10px; font-size:13px; max-width:85%; white-space:pre-wrap; }
+  .msg.user { background:var(--blue); color:#fff; margin-left:auto; } .msg.bot { background:#fff; border:1px solid var(--border); }
+  .tools { font-size:11px; color:var(--muted); margin-top:6px; font-family:Consolas,monospace; }
+  .chips { padding:8px 18px 0; display:flex; gap:6px; flex-wrap:wrap; }
+  .chip { background:#e8edf7; color:var(--blue); border-radius:14px; padding:4px 10px; font-size:12px; cursor:pointer; }
+  .inputrow { display:flex; gap:8px; padding:12px 18px; border-top:1px solid var(--border); }
+  .inputrow input { flex:1; padding:9px; border:1px solid var(--border); border-radius:6px; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:20px; font-size:11px; font-weight:600; }
+  .badge.llm { background:#e6f6ec; color:var(--green); } .badge.deterministic { background:#fdf1de; color:var(--amber); }
+</style>
+</head>
+<body>
+{% set page_title = "Applicant What-if" %}{% set page_sub = "Counterfactual simulator and chat for the demo applicants. For your own cards use Decide and Advisor." %}{% include "_nav.html" %}
+<div class="container">
+  <div class="panel">
+    <h2>1. Pick an applicant</h2>
+    <div class="body">
+      <select id="applicant"></select>
+      <div class="muted" id="note" style="margin-top:8px"></div>
+      <div style="margin-top:14px" class="muted">Credit-readiness score (cutoff 0.50)</div>
+      <div class="score"><span id="score">–</span> <span class="delta" id="delta"></span></div>
+      <div class="gauge"><div class="fill" id="fill"></div><div class="cut"></div></div>
+      <div class="muted" id="verdict"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>2. What-if simulator (live model calls)</h2>
+    <div class="body">
+      <label>On-time payment rate <span id="rateV"></span></label>
+      <input type="range" id="rate" min="0.6" max="0.999" step="0.01">
+      <label>Months of additional good history <span id="waitV">0</span></label>
+      <input type="range" id="wait" min="0" max="24" step="1" value="0">
+      <label>Active accounts <span id="acctV"></span></label>
+      <input type="range" id="accts" min="1" max="4" step="1">
+      <button style="margin-top:14px" id="resetBtn">Reset</button>
+    </div>
+  </div>
+
+  <div class="panel full">
+    <h2>3. Fastest route to credit-ready (counterfactual search)</h2>
+    <div class="body"><button id="pathBtn">Find my path</button><div id="plans"></div></div>
+  </div>
+
+  <div class="panel full">
+    <h2>4. Ask the Coach <span id="methodBadge"></span></h2>
+    <div class="chips">
+      <span class="chip">How do I get approved?</span>
+      <span class="chip">What if I wait 6 months?</span>
+      <span class="chip">What if my on-time rate was 95%?</span>
+      <span class="chip">What's my score?</span>
+    </div>
+    <div id="chat"></div>
+    <div class="inputrow"><input id="msg" placeholder="Ask about your score…" maxlength="500"><button id="send">Send</button></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let base = null, history = [];
+
+async function j(url, opts) { const r = await fetch(url, opts); return r.json(); }
+function post(url, body) { return j(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}); }
+const aid = () => $('applicant').value;
+
+function showScore(s, ref) {
+  $('score').textContent = s.toFixed(3);
+  const f = $('fill'); f.style.width = Math.min(s*100, 100) + '%';
+  f.style.background = s >= 0.5 ? 'var(--green)' : 'var(--amber)';
+  $('verdict').textContent = s >= 0.5 ? 'Credit-ready range' : 'Not yet in the credit-ready range';
+  const d = $('delta');
+  if (ref != null && Math.abs(s - ref) > 0.0005) {
+    d.textContent = (s - ref >= 0 ? '+' : '') + (s - ref).toFixed(3);
+    d.className = 'delta ' + (s >= ref ? 'up' : 'down');
+  } else d.textContent = '';
+}
+
+async function loadApplicant() {
+  const p = await j(`/api/coach/${aid()}/profile`);
+  base = p;
+  $('note').textContent = `${p.scenario.replace(/_/g,' ')} — ${p.note}`;
+  $('rate').value = p.features.on_time_payment_rate; $('accts').value = p.features.active_accounts; $('wait').value = 0;
+  syncLabels(); showScore(p.score); $('plans').innerHTML = ''; $('chat').innerHTML = ''; history = [];
+}
+function syncLabels() {
+  $('rateV').textContent = (parseFloat($('rate').value)*100).toFixed(0) + '%';
+  $('waitV').textContent = $('wait').value; $('acctV').textContent = $('accts').value;
+}
+let timer;
+function simulate() {
+  syncLabels(); clearTimeout(timer);
+  timer = setTimeout(async () => {
+    const r = await post(`/api/coach/${aid()}/whatif`, {
+      on_time_payment_rate: parseFloat($('rate').value), wait_months: parseFloat($('wait').value),
+      active_accounts: parseInt($('accts').value)});
+    showScore(r.score_after, r.score_before);
+  }, 120);
+}
+['rate','wait','accts'].forEach(i => $(i).addEventListener('input', simulate));
+$('resetBtn').onclick = loadApplicant;
+
+function describe(c) {
+  const p = [];
+  if (c.on_time_payment_rate != null) p.push(`on-time rate → ${(c.on_time_payment_rate*100).toFixed(0)}%`);
+  if (c.wait_months) p.push(`${c.wait_months} more months of good history`);
+  if (c.active_accounts != null) p.push(`${c.active_accounts} active accounts`);
+  return p.join(' + ');
+}
+$('pathBtn').onclick = async () => {
+  const r = await j(`/api/coach/${aid()}/path`);
+  if (r.already_there) { $('plans').innerHTML = `<p>Already at ${r.score_now} — above the target.</p>`; return; }
+  if (!r.plans.length) { $('plans').innerHTML = `<p>${r.note}</p>`; return; }
+  $('plans').innerHTML = r.plans.map((p, i) => `<div class="plan"><b>Plan ${i+1}:</b> ${describe(p.changes)}<br>
+    <span class="muted">projected score ${p.projected_score} · effort ${p.effort}</span><br>
+    <button onclick='tryPlan(${JSON.stringify(p.changes)})'>Try it in the simulator</button></div>`).join('');
+};
+window.tryPlan = c => {
+  if (c.on_time_payment_rate != null) $('rate').value = c.on_time_payment_rate;
+  $('wait').value = c.wait_months || 0;
+  if (c.active_accounts != null) $('accts').value = c.active_accounts;
+  simulate(); window.scrollTo({top:0, behavior:'smooth'});
+};
+
+function addMsg(text, who, extra) {
+  const d = document.createElement('div'); d.className = 'msg ' + who; d.textContent = text;
+  if (extra) { const t = document.createElement('div'); t.className = 'tools'; t.textContent = extra; d.appendChild(t); }
+  $('chat').appendChild(d); $('chat').scrollTop = $('chat').scrollHeight;
+}
+async function send(text) {
+  text = (text || $('msg').value).trim(); if (!text) return;
+  $('msg').value = ''; addMsg(text, 'user');
+  const r = await post(`/api/coach/${aid()}/chat`, {message: text, history});
+  addMsg(r.reply || r.error, 'bot', r.tool_calls && r.tool_calls.length ? 'model calls: ' + r.tool_calls.map(t => t.tool).join(', ') : '');
+  $('methodBadge').innerHTML = `<span class="badge ${r.method}">${r.method === 'llm' ? 'Claude + tools' : 'rule-based fallback'}</span>`;
+  history.push({role:'user', content:text}, {role:'assistant', content:r.reply});
+}
+$('send').onclick = () => send();
+$('msg').addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+document.querySelectorAll('.chip').forEach(c => c.onclick = () => send(c.textContent));
+
+(async () => {
+  const apps = await j('/api/applicants');
+  $('applicant').innerHTML = apps.map(a => `<option value="${a.applicant_id}">${a.applicant_id} — ${a.scenario.replace(/_/g,' ')}</option>`).join('');
+  $('applicant').onchange = loadApplicant; loadApplicant();
+})();
+</script>
+<script src="/static/advisor_widget.js"></script>
+</body>
+</html>

@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>CreditClarity — Live Agent Trace</title>
+<style>
+  :root { --navy:#0F2744; --blue:#2F6FED; --green:#1F9D55; --amber:#C07A00; --red:#C0392B;
+          --bg:#f4f6fa; --card:#fff; --border:#e2e6ee; --text:#1c2534; --muted:#6b7688; }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif; background:var(--bg); color:var(--text); margin:0; }
+  header { background:var(--navy); color:#fff; padding:18px 28px; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { font-size:19px; margin:0; font-weight:600; } header a { color:#9fb3cf; font-size:13px; text-decoration:none; margin-left:16px; }
+  .container { max-width:1200px; margin:0 auto; padding:22px 28px; }
+  .panel { background:var(--card); border:1px solid var(--border); border-radius:10px; margin-bottom:20px; overflow:hidden; }
+  .panel h2 { font-size:14px; margin:0; padding:14px 18px; border-bottom:1px solid var(--border); background:#fafbfd; }
+  .body { padding:16px 18px; } .muted { color:var(--muted); font-size:12px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  button { background:var(--blue); color:#fff; border:none; padding:8px 14px; border-radius:6px; font-size:12px; cursor:pointer; font-weight:600; }
+  button.ghost { background:transparent; color:var(--blue); border:1px solid var(--blue); }
+  button:disabled { opacity:.5; cursor:default; }
+  select, input { padding:7px; border:1px solid var(--border); border-radius:6px; font-size:12px; }
+  .custom { display:grid; grid-template-columns:repeat(6,1fr); gap:10px; margin-top:12px; }
+  .custom label { font-size:11px; color:var(--muted); display:flex; flex-direction:column; gap:3px; }
+  .custom input, .custom select { width:100%; }
+
+  .flow { display:flex; align-items:stretch; gap:0; margin:6px 0 4px; }
+  .node { flex:1; border:2px solid var(--border); border-radius:10px; padding:12px; background:#fff; opacity:.45; transition:all .35s; min-width:0; }
+  .node.active { opacity:1; border-color:var(--blue); box-shadow:0 0 0 4px rgba(47,111,237,.15); }
+  .node.done { opacity:1; border-color:var(--green); } .node.blocked { opacity:1; border-color:var(--red); }
+  .node .t { font-weight:700; font-size:13px; } .node .ms { font-size:11px; color:var(--muted); margin-top:2px; }
+  .node .sum { font-size:12px; margin-top:8px; line-height:1.4; min-height:48px; }
+  .arrow { align-self:center; padding:0 6px; color:var(--muted); font-size:20px; }
+  .verdict { margin-top:14px; padding:14px 16px; border-radius:10px; font-size:14px; font-weight:600; display:none; }
+  .verdict.auto { background:#e6f6ec; color:var(--green); } .verdict.held { background:#fdf1de; color:var(--amber); }
+  .bar { height:10px; background:#e8edf7; border-radius:5px; position:relative; margin:6px 0; }
+  .bar > i { display:block; height:100%; border-radius:5px; background:var(--blue); }
+  .bar > b { position:absolute; left:50%; top:-3px; bottom:-3px; width:2px; background:var(--navy); }
+  .factor { display:flex; justify-content:space-between; font-size:12px; padding:2px 0; }
+  .pos { color:var(--green); } .neg { color:var(--red); }
+  .reason { background:#fbe9e7; color:var(--red); border-radius:6px; padding:6px 9px; font-size:12px; margin-top:6px; }
+  .okline { color:var(--green); font-size:12px; margin-top:6px; }
+  details { margin-top:10px; } summary { cursor:pointer; font-size:12px; color:var(--blue); font-weight:600; }
+  pre { background:#0f2744; color:#d6e2f5; padding:12px; border-radius:8px; font-size:11px; overflow:auto; max-height:260px; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:20px; font-size:11px; font-weight:600; background:#e8edf7; color:var(--blue); }
+  @media (max-width:900px){ .flow{flex-direction:column;} .arrow{transform:rotate(90deg);} .custom{grid-template-columns:repeat(2,1fr);} }
+</style>
+</head>
+<body>
+{% set page_title = "Live Agent Trace" %}{% set page_sub = "Watch the four agents decide on an applicant. Dry run: nothing is saved." %}{% include "_nav.html" %}
+<div class="container">
+  <div class="panel">
+    <h2>1. Choose an applicant <span class="muted">&nbsp;(dry run: nothing is saved to the database)</span></h2>
+    <div class="body">
+      <div class="row" id="scenarioBtns"><span class="muted">Loading example scenarios…</span></div>
+      <div class="row" style="margin-top:12px">
+        <select id="applicant"></select>
+        <button id="runSel">Run selected applicant</button>
+        <button class="ghost" id="toggleCustom">Or enter a custom applicant</button>
+      </div>
+      <div id="customBox" style="display:none">
+        <div class="custom">
+          <label>Utility history (months)<input id="c_util" type="number" value="4" min="0" max="60"></label>
+          <label>Phone history (months)<input id="c_phone" type="number" value="6" min="0" max="60"></label>
+          <label>On-time rate (0–1)<input id="c_rate" type="number" value="0.8" step="0.01" min="0" max="1"></label>
+          <label>Account tenure (months)<input id="c_ten" type="number" value="6" min="0" max="60"></label>
+          <label>Active accounts (1–4)<input id="c_acct" type="number" value="2" min="1" max="4"></label>
+          <label>Group<select id="c_group"><option>A</option><option>B</option><option>C</option><option>D</option></select></label>
+        </div>
+        <div class="row" style="margin-top:10px"><button id="runCustom">Run custom applicant</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>2. The pipeline <span class="muted" id="who"></span></h2>
+    <div class="body">
+      <div class="flow" id="flow">
+        <div class="node" id="n_triage"><div class="t">1 · Triage Agent</div><div class="ms"></div><div class="sum">Ensemble model scores credit-readiness + group fairness check</div></div>
+        <div class="arrow">›</div>
+        <div class="node" id="n_explanation_draft"><div class="t">2 · Explanation Agent</div><div class="ms"></div><div class="sum">Retrieves similar resolved cases, drafts the explanation</div></div>
+        <div class="arrow">›</div>
+        <div class="node" id="n_compliance_review"><div class="t">3 · Compliance Agent</div><div class="ms"></div><div class="sum">Policy gate: fairness, score band, confidence, advice language, grounding</div></div>
+        <div class="arrow">›</div>
+        <div class="node" id="n_escalation"><div class="t">4 · Escalation Agent</div><div class="ms"></div><div class="sum">Auto-send or hold for human review</div></div>
+      </div>
+      <div class="verdict" id="verdict"></div>
+    </div>
+  </div>
+
+  <div class="panel" id="detail" style="display:none">
+    <h2>3. What each agent decided</h2>
+    <div class="body" id="detailBody"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const STAGES = ['triage','explanation_draft','compliance_review','escalation'];
+const NICE = {months_utility_history:'utility history', months_phone_history:'phone history',
+  on_time_payment_rate:'on-time rate', account_tenure_months:'account tenure', active_accounts:'active accounts'};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function j(u, o) { const r = await fetch(u, o); return r.json(); }
+const post = (u, b) => j(u, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(b)});
+
+function summary(st, out) {
+  if (st === 'triage') return `Merit score <b>${out.merit_score}</b>, confidence ${out.confidence}<br>Group ${out.group_bucket}: ${out.group_fails_fairness_check ? '<span class="neg">fails 4/5ths audit</span>' : '<span class="pos">passes audit</span>'}`;
+  if (st === 'explanation_draft') return `${out.cited_cases.length} precedent case(s) cited · ${out.grounded ? 'grounded' : '<span class="neg">not grounded</span>'}<br>Action: ${esc(out.recommended_action.replace(/_/g,' '))} <span class="badge">${out.method}</span>`;
+  if (st === 'compliance_review') return out.policy_blocked ? `<span class="neg"><b>BLOCKED</b> · ${out.block_reasons.length} reason(s)</span>` : '<span class="pos"><b>PASSED</b> all policy checks</span>';
+  return out.final_status === 'auto_resolved' ? '<span class="pos"><b>Auto-sent</b> to consumer</span>' : '<span class="neg"><b>Held</b> for a human reviewer</span>';
+}
+
+function detailHtml(data) {
+  const t = Object.fromEntries(data.trace.map(x => [x.stage, x.output]));
+  const tri = t.triage, dr = t.explanation_draft, qa = t.compliance_review;
+  const a = data.applicant;
+  const factors = tri.top_factors.map(([f, v]) => `<div class="factor"><span>${NICE[f] || f}</span><span class="${v >= 0 ? 'pos' : 'neg'}">${v >= 0 ? '▲ helps' : '▼ hurts'} (${v >= 0 ? '+' : ''}${v})</span></div>`).join('');
+  const cases = dr.cited_cases.map(c => `<div class="factor"><span>${c.case_id} · ${esc(c.resolution_type.replace(/_/g,' '))}</span><span class="muted">similarity ${c.similarity}</span></div>`).join('') || '<div class="muted">none found</div>';
+  const checks = qa.block_reasons.length ? qa.block_reasons.map(r => `<div class="reason">⛔ ${esc(r)}</div>`).join('') : '<div class="okline">✔ fairness, score band, confidence, advice-language and grounding checks all passed</div>';
+  const coachLink = a.applicant_id && a.applicant_id !== 'CUSTOM' ? `<p><a href="/coach" style="color:var(--blue);font-size:12px">Open ${a.applicant_id} in the Credit Coach →</a></p>` : '';
+  return `
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px">
+    <div>
+      <b>Triage: why this score</b>
+      <div class="bar"><i style="width:${tri.merit_score*100}%"></i><b></b></div>
+      <div class="muted">score ${tri.merit_score} (cutoff 0.50) · confidence ${tri.confidence}</div>
+      <div style="margin-top:8px">${factors}</div>
+      <div style="margin-top:14px"><b>Precedent retrieved</b>${cases}</div>
+    </div>
+    <div>
+      <b>Compliance gate</b>${checks}
+      <div style="margin-top:14px"><b>Drafted explanation</b>
+      <div style="background:#fafbfd;border:1px solid var(--border);border-radius:8px;padding:10px;font-size:13px;margin-top:6px">${esc(dr.explanation_text)}</div>
+      <div class="muted" style="margin-top:6px">${esc(dr.rationale)}</div></div>
+      ${coachLink}
+    </div>
+  </div>
+  <details><summary>Raw agent outputs (JSON)</summary><pre>${esc(JSON.stringify(data.trace.map(x => ({agent:x.agent, ms:x.ms, output:x.output})), null, 2))}</pre></details>`;
+}
+
+let running = false;
+async function run(payload) {
+  if (running) return; running = true;
+  document.querySelectorAll('button').forEach(b => b.disabled = true);
+  $('verdict').style.display = 'none'; $('detail').style.display = 'none';
+  STAGES.forEach(s => { const n = $('n_' + s); n.className = 'node'; n.querySelector('.ms').textContent = ''; });
+  $('who').textContent = '';
+  try {
+    const data = await post('/api/demo/run', payload);
+    if (data.error) { alert(data.error); return; }
+    const a = data.applicant;
+    $('who').textContent = `· ${a.applicant_id} · group ${a.group_bucket} · ${a.scenario.replace(/_/g,' ')}`;
+    for (const x of data.trace) {
+      const n = $('n_' + x.stage); n.className = 'node active'; await sleep(650);
+      const blocked = x.stage === 'compliance_review' && x.output.policy_blocked;
+      n.className = 'node ' + (blocked ? 'blocked' : 'done');
+      n.querySelector('.ms').textContent = x.ms + ' ms';
+      n.querySelector('.sum').innerHTML = summary(x.stage, x.output);
+      await sleep(250);
+    }
+    const v = $('verdict'), auto = data.final_status === 'auto_resolved';
+    v.className = 'verdict ' + (auto ? 'auto' : 'held'); v.style.display = 'block';
+    v.textContent = auto ? '✔ Auto-resolved: the explanation goes straight to the consumer.'
+                         : '⏸ Pending human review: a compliance reviewer must approve before anything is sent.';
+    $('detailBody').innerHTML = detailHtml(data); $('detail').style.display = 'block';
+  } finally {
+    running = false; document.querySelectorAll('button').forEach(b => b.disabled = false);
+  }
+}
+
+$('runSel').onclick = () => run({applicant_id: $('applicant').value});
+$('toggleCustom').onclick = () => { const b = $('customBox'); b.style.display = b.style.display === 'none' ? 'block' : 'none'; };
+$('runCustom').onclick = () => run({
+  months_utility_history: +$('c_util').value, months_phone_history: +$('c_phone').value,
+  on_time_payment_rate: +$('c_rate').value, account_tenure_months: +$('c_ten').value,
+  active_accounts: +$('c_acct').value, group_bucket: $('c_group').value});
+
+(async () => {
+  const [apps, scen] = await Promise.all([j('/api/applicants'), j('/api/demo/scenarios')]);
+  $('applicant').innerHTML = apps.map(a => `<option value="${a.applicant_id}">${a.applicant_id} — ${a.scenario.replace(/_/g,' ')} (grp ${a.group_bucket})</option>`).join('');
+  $('scenarioBtns').innerHTML = scen.length ? '' : '<span class="muted">No example scenarios found.</span>';
+  scen.forEach(s => { const b = document.createElement('button'); b.className = 'ghost'; b.textContent = s.label;
+    b.title = s.applicant_id; b.onclick = () => run({applicant_id: s.applicant_id}); $('scenarioBtns').appendChild(b); });
+})();
+</script>
+<script src="/static/advisor_widget.js"></script>
+</body>
+</html>

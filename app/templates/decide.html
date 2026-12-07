@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>CreditClarity — Decision Helper</title>
+<style>
+  :root { --navy:#0F2744; --blue:#2F6FED; --green:#1F9D55; --amber:#C07A00; --red:#C0392B;
+          --bg:#f4f6fa; --card:#fff; --border:#e2e6ee; --text:#1c2534; --muted:#6b7688; }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif; background:var(--bg); color:var(--text); margin:0; }
+  header { background:var(--navy); color:#fff; padding:18px 28px; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { font-size:19px; margin:0; font-weight:600; } header a { color:#9fb3cf; font-size:13px; text-decoration:none; margin-left:16px; }
+  .container { max-width:1000px; margin:0 auto; padding:22px 28px; }
+  .tabs { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
+  .tab { background:#fff; border:1px solid var(--border); border-radius:20px; padding:8px 16px; font-size:13px; cursor:pointer; font-weight:600; color:var(--muted); }
+  .tab.on { background:var(--navy); color:#fff; border-color:var(--navy); }
+  .panel { background:var(--card); border:1px solid var(--border); border-radius:10px; margin-bottom:20px; overflow:hidden; }
+  .panel h2 { font-size:14px; margin:0; padding:14px 18px; border-bottom:1px solid var(--border); background:#fafbfd; }
+  .body { padding:16px 18px; } .muted { color:var(--muted); font-size:12px; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+  input, select { padding:8px; border:1px solid var(--border); border-radius:6px; font-size:13px; }
+  button { background:var(--blue); color:#fff; border:none; padding:9px 16px; border-radius:6px; font-size:13px; cursor:pointer; font-weight:600; }
+  .head { font-size:16px; font-weight:700; line-height:1.4; margin:2px 0 14px; }
+  .opt { border:1px solid var(--border); border-radius:10px; padding:11px 14px; margin-bottom:10px; }
+  .opt .t { font-weight:700; font-size:13px; display:flex; justify-content:space-between; gap:8px; }
+  .opt ul { margin:6px 0 0; padding-left:18px; font-size:13px; line-height:1.5; }
+  .badge { background:#e6f6ec; color:var(--green); border-radius:12px; padding:2px 9px; font-size:11px; white-space:nowrap; }
+  .badge.warn { background:#fdf1de; color:var(--amber); }
+  .cav { background:#fafbfd; border-left:4px solid var(--amber); padding:8px 12px; margin-top:8px; font-size:12px; color:#4b5668; border-radius:0 8px 8px 0; }
+  .err { color:var(--red); font-size:13px; margin-top:10px; }
+  .hide { display:none; }
+</style>
+</head>
+<body>
+{% set page_title = "Decide" %}{% set page_sub = "Pick a decision; it works from the cards in your wallet." %}{% include "_nav.html" %}
+<div class="container">
+  <div class="tabs">
+    <div class="tab on" data-t="card">Which card for this purchase?</div>
+    <div class="tab" data-t="cash">I have spare cash &mdash; where does it go?</div>
+    <div class="tab" data-t="promo">My 0% promo is ending</div>
+    <div class="tab" data-t="newcard">Should I open a new card?</div>
+    <div class="tab" data-t="closecard">What if I close a card?</div>
+  </div>
+
+  <div class="panel" id="p_card"><h2>Which card should I use?</h2><div class="body">
+    <div class="muted">Ranks your cards for a purchase by interest exposure, utilization afterwards and days until payment is due.</div>
+    <div class="row">
+      <label>Purchase amount ($) <input type="number" id="a_card" min="0" step="any" value="120"></label>
+      <label>Where are you buying? <input type="text" id="a_where" maxlength="60" placeholder="e.g. Trader Joe's, Uber, Amazon" style="width:230px"></label>
+      <label>Category <select id="a_cat"><option value="">Auto-detect from where</option><option>groceries</option><option>dining</option><option>gas</option><option>travel</option><option>transit</option><option>online</option><option>other</option></select></label>
+      <button data-run="card">Compare my cards</button></div>
+    <div class="muted" style="margin-top:8px">Rewards only count if you've added them to your cards on the Wallet page.</div>
+  </div></div>
+
+  <div class="panel hide" id="p_cash"><h2>Where should spare cash go?</h2><div class="body">
+    <div class="muted">Orders payments: expiring 0% promos first, then highest-APR balances, then utilization.</div>
+    <div class="row"><label>Spare cash ($) <input type="number" id="a_cash" min="0" step="any" value="500"></label><button data-run="cash">Make a plan</button></div>
+  </div></div>
+
+  <div class="panel hide" id="p_promo"><h2>Plan for a 0% promo that's ending</h2><div class="body">
+    <div class="muted">Works out what to pay on each due date so the balance is $0 before the promo ends.</div>
+    <div class="row"><label>Card <select id="a_promo"></select></label><button data-run="promo">Build the plan</button></div>
+  </div></div>
+
+  <div class="panel hide" id="p_newcard"><h2>Should I open a new card?</h2><div class="body">
+    <div class="muted">Shows the likely effect of the hard inquiry, a lower average account age and the extra credit limit, each separately.</div>
+    <div class="row"><label>Expected credit limit ($) <input type="number" id="a_newcard" min="100" step="any" value="2000"></label>
+    <label>Big loan or lease planned in (months, optional) <input type="number" id="a_loan" min="0" step="any" placeholder="e.g. 4"></label>
+    <button data-run="newcard">Simulate</button></div>
+  </div></div>
+
+  <div class="panel hide" id="p_closecard"><h2>What happens if I close a card?</h2><div class="body">
+    <div class="muted">Assumes you pay the card's balance off first. Shows the utilization effect now and the account-age effect later.</div>
+    <div class="row"><label>Card <select id="a_closecard"></select></label><button data-run="closecard">Simulate</button></div>
+  </div></div>
+
+  <div id="result"></div>
+  <div class="muted" style="margin:6px 0 24px">Uses the cards you entered on the Wallet page. Educational estimates, not financial advice.</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let tab = 'card';
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+  tab = t.dataset.t;
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
+  ['card','cash','promo','newcard','closecard'].forEach(k => $('p_' + k).classList.toggle('hide', k !== tab));
+  $('result').innerHTML = '';
+});
+
+function show(r) {
+  if (r.error) { $('result').innerHTML = `<div class="err">${esc(r.error)}</div>`; return; }
+  $('result').innerHTML = `<div class="panel"><div class="body">
+    <div class="head">${esc(r.headline)}</div>
+    ${r.options.map(o => `<div class="opt"><div class="t"><span>${esc(o.title)}</span>${o.badge ? `<span class="badge ${/costly|over|negative/.test(o.badge) ? 'warn' : ''}">${esc(o.badge)}</span>` : ''}</div>
+      <ul>${o.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>`).join('')}
+    ${r.caveats.map(c => `<div class="cav">${esc(c)}</div>`).join('')}</div></div>`;
+  $('result').scrollIntoView({behavior:'smooth', block:'nearest'});
+}
+async function run(kind) {
+  const body = kind === 'promo' ? {card_id: $('a_promo').value}
+    : kind === 'closecard' ? {card_id: $('a_closecard').value}
+    : kind === 'newcard' ? {credit_limit: $('a_newcard').value, months_until_big_loan: $('a_loan').value}
+    : kind === 'card' ? {amount: $('a_card').value, merchant: $('a_where').value, category: $('a_cat').value}
+    : {amount: $('a_' + kind).value};
+  const res = await fetch('/api/decide/' + kind, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  show(await res.json());
+}
+document.querySelectorAll('[data-run]').forEach(b => b.onclick = () => run(b.dataset.run));
+['card','cash','where'].forEach(k => $(k === 'where' ? 'a_where' : 'a_' + k).addEventListener('keydown', e => { if (e.key === 'Enter') run(k === 'where' ? 'card' : k); }));
+
+(async () => {
+  const w = await (await fetch('/api/wallet')).json();
+  const promos = w.cards.filter(c => c.promo_active);
+  $('a_promo').innerHTML = promos.length ? promos.map(c => `<option value="${c.id}">${esc(c.nickname)} — ${c.promo_days_left} days left</option>`).join('')
+    : '<option value="">No card has an active 0% promo (set one on the Wallet page)</option>';
+  $('a_closecard').innerHTML = w.cards.map(c => `<option value="${c.id}">${esc(c.nickname)}</option>`).join('');
+  if (!w.cards.length) $('result').innerHTML = '<div class="err">Your wallet is empty. Add cards on the <a href="/wallet">Wallet page</a> first.</div>';
+})();
+</script>
+<script src="/static/advisor_widget.js"></script>
+</body>
+</html>

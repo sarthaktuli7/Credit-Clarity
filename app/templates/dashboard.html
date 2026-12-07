@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>CreditClarity — Consumer Credit-Coaching Console</title>
+<style>
+  :root {
+    --navy: #0F2744; --blue: #2F6FED; --green: #1F9D55; --amber: #C07A00; --red: #C0392B;
+    --bg: #f4f6fa; --card: #ffffff; --border: #e2e6ee; --text: #1c2534; --muted: #6b7688;
+  }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); margin:0; }
+  header { background: var(--navy); color: white; padding: 18px 28px; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { font-size: 19px; margin:0; font-weight:600; }
+  header .tag { font-size: 12px; color:#9fb3cf; }
+  .container { padding: 22px 28px; max-width: 1280px; margin: 0 auto; }
+  .stats-row { display:flex; gap:14px; flex-wrap:wrap; margin-bottom: 20px; }
+  .stat-card { background: var(--card); border:1px solid var(--border); border-radius:10px; padding:14px 18px; min-width:150px; flex:1; }
+  .stat-card .num { font-size: 24px; font-weight:700; }
+  .stat-card .label { font-size: 12px; color: var(--muted); margin-top:2px;}
+  .panel { background: var(--card); border:1px solid var(--border); border-radius: 10px; margin-bottom: 20px; overflow:hidden; }
+  .panel h2 { font-size:14px; margin:0; padding:14px 18px; border-bottom:1px solid var(--border); background:#fafbfd; }
+  table { width:100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 10px 14px; text-align:left; border-bottom:1px solid var(--border); }
+  th { color: var(--muted); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:0.03em; }
+  tr:hover { background:#f8fafd; }
+  .badge { display:inline-block; padding:2px 8px; border-radius: 20px; font-size:11px; font-weight:600; }
+  .badge.open { background:#e8edf7; color: var(--blue); }
+  .badge.auto_resolved { background:#e6f6ec; color: var(--green); }
+  .badge.pending_human_review { background:#fdf1de; color: var(--amber); }
+  .badge.fail { background:#fbe9e7; color: var(--red); }
+  .badge.pass { background:#e6f6ec; color: var(--green); }
+  button { background: var(--blue); color:white; border:none; padding:7px 14px; border-radius:6px; font-size:12px; cursor:pointer; font-weight:600; }
+  button.ghost { background:transparent; color: var(--blue); border:1px solid var(--blue); }
+  button.approve { background: var(--green); }
+  button.reject { background: var(--red); }
+  button:hover { opacity:0.88; }
+  .toolbar { padding:12px 18px; display:flex; gap:10px; border-bottom:1px solid var(--border); background:#fafbfd; }
+  .modal-backdrop { display:none; position:fixed; inset:0; background:rgba(10,20,40,0.55); align-items:center; justify-content:center; z-index:50;}
+  .modal { background:white; border-radius:12px; padding:24px; width:640px; max-height:80vh; overflow-y:auto; }
+  .modal h3 { margin-top:0; }
+  .trace-step { border-left: 3px solid var(--blue); padding: 8px 0 8px 14px; margin-bottom:10px; }
+  .trace-step .stage { font-weight:700; font-size:12px; color:var(--navy); }
+  .trace-step pre { background:#f4f6fa; padding:8px; border-radius:6px; font-size:11px; overflow-x:auto; margin:6px 0 0; }
+  .muted { color: var(--muted); font-size:12px; }
+  .close-x { float:right; cursor:pointer; color:var(--muted); font-weight:700; }
+</style>
+</head>
+<body>
+{% set page_title = "Compliance Console" %}{% set page_sub = "Review queue, fairness audit and audit trail for the synthetic applicant pipeline (governance layer)." %}{% include "_nav.html" %}
+
+<div class="container">
+  <div class="stats-row" id="statsRow"></div>
+
+  <div class="panel">
+    <h2>Fairness audit — disparate-impact check (4/5ths rule) by group, computed at training time</h2>
+    <table id="fairnessTable">
+      <thead><tr><th>Group</th><th>Approval Rate</th><th>Ratio to Highest Group</th><th>4/5ths Rule</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <div class="toolbar">
+      <button onclick="processBatch()">Run agent pipeline on all open applicants</button>
+      <button class="ghost" onclick="loadAll()">Refresh</button>
+      <span class="muted" id="batchStatus" style="align-self:center;"></span>
+    </div>
+    <h2>Human review queue — blocked by policy, awaiting compliance sign-off</h2>
+    <table id="reviewTable">
+      <thead><tr><th>Applicant</th><th>Group</th><th>Scenario</th><th>Recommended</th><th>Confidence</th><th>Blocked because</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <h2>All applicants</h2>
+    <table id="applicantsTable">
+      <thead><tr><th>Applicant</th><th>Group</th><th>Scenario</th><th>Status</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="traceModal">
+  <div class="modal">
+    <span class="close-x" onclick="closeModal()">✕</span>
+    <h3>Decision trace</h3>
+    <div id="traceContent"></div>
+  </div>
+</div>
+
+<script>
+async function loadStats() {
+  const r = await fetch('/api/stats'); const s = await r.json();
+  document.getElementById('statsRow').innerHTML = `
+    <div class="stat-card"><div class="num">${s.total_applicants}</div><div class="label">Total applicants</div></div>
+    <div class="stat-card"><div class="num">${s.open_applicants}</div><div class="label">Open / unprocessed</div></div>
+    <div class="stat-card"><div class="num">${s.auto_resolved}</div><div class="label">Auto-sent</div></div>
+    <div class="stat-card"><div class="num">${s.pending_human_review}</div><div class="label">Pending human review</div></div>
+    <div class="stat-card"><div class="num">${s.human_approved}</div><div class="label">Human approved</div></div>
+    <div class="stat-card"><div class="num">${s.human_rejected}</div><div class="label">Human rejected</div></div>
+  `;
+}
+
+async function loadFairness() {
+  const r = await fetch('/api/fairness-audit'); const data = await r.json();
+  const tbody = document.querySelector('#fairnessTable tbody');
+  tbody.innerHTML = Object.entries(data).map(([group, stats]) => `
+    <tr>
+      <td>Group ${group}</td>
+      <td>${(stats.approval_rate*100).toFixed(1)}%</td>
+      <td>${(stats.ratio_to_highest*100).toFixed(1)}%</td>
+      <td><span class="badge ${stats.fails_four_fifths_rule ? 'fail' : 'pass'}">${stats.fails_four_fifths_rule ? 'FAILS' : 'passes'}</span></td>
+    </tr>
+  `).join('');
+}
+
+async function loadReviewQueue() {
+  const r = await fetch('/api/review-queue'); const rows = await r.json();
+  document.querySelector('#reviewTable tbody').innerHTML = rows.map(row => `
+    <tr>
+      <td>${row.applicant_id}</td>
+      <td>Group ${row.group_bucket}</td>
+      <td>${row.scenario}</td>
+      <td>${row.recommended_action}</td>
+      <td>${(row.confidence*100).toFixed(0)}%</td>
+      <td class="muted">${row.block_reason || ''}</td>
+      <td>
+        <button class="approve" onclick="decide(${row.decision_id},'approve')">Approve</button>
+        <button class="reject" onclick="decide(${row.decision_id},'reject')">Reject</button>
+        <button class="ghost" onclick="showTrace('${row.applicant_id}')">Trace</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+async function loadApplicants() {
+  const r = await fetch('/api/applicants'); const rows = await r.json();
+  document.querySelector('#applicantsTable tbody').innerHTML = rows.map(row => `
+    <tr>
+      <td>${row.applicant_id}</td>
+      <td>Group ${row.group_bucket}</td>
+      <td>${row.scenario}</td>
+      <td><span class="badge ${row.status}">${row.status.replace('_',' ')}</span></td>
+      <td><button class="ghost" onclick="showTrace('${row.applicant_id}')">Trace</button></td>
+    </tr>
+  `).join('');
+}
+
+async function decide(decisionId, action) {
+  await fetch(`/api/decisions/${decisionId}/${action}`, {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({reviewer: 'sarthak.tuli'})
+  });
+  loadAll();
+}
+
+async function processBatch() {
+  document.getElementById('batchStatus').innerText = 'Running pipeline…';
+  const r = await fetch('/api/process-batch', {method:'POST'});
+  const data = await r.json();
+  document.getElementById('batchStatus').innerText = `Processed ${data.processed} applicants.`;
+  loadAll();
+}
+
+async function showTrace(applicantId) {
+  const r = await fetch(`/api/applicants/${applicantId}/trace`); const data = await r.json();
+  const el = document.getElementById('traceContent');
+  if (!data.audit_trail.length) {
+    el.innerHTML = `<p class="muted">No decisions yet for ${applicantId}. Run the pipeline first.</p>`;
+  } else {
+    el.innerHTML = data.audit_trail.map(step => `
+      <div class="trace-step">
+        <div class="stage">${step.stage.toUpperCase()} — ${step.agent}</div>
+        <pre>${JSON.stringify(step.detail, null, 2)}</pre>
+        <div class="muted">${step.timestamp}</div>
+      </div>
+    `).join('');
+  }
+  document.getElementById('traceModal').style.display = 'flex';
+}
+function closeModal() { document.getElementById('traceModal').style.display = 'none'; }
+
+function loadAll() { loadStats(); loadFairness(); loadReviewQueue(); loadApplicants(); }
+loadAll();
+</script>
+<script src="/static/advisor_widget.js"></script>
+</body>
+</html>
