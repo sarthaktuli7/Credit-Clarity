@@ -63,7 +63,7 @@ flowchart TD
 
 ```
 pip install -r requirements.txt
-python data/generate_data.py       # seed the database (900 applicants, 635 precedent cases)
+python data/generate_data.py       # seed the database (900 applicants, 624 precedent cases)
 python train_model.py              # train the model + run the fairness audit
 python -m app.main                 # start the app -> http://localhost:8070
 python -m unittest discover -s tests   # run the test suite
